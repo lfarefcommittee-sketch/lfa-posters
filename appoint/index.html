@@ -131,6 +131,23 @@
   .rp .mt{font-size:14px;color:#334;margin-top:4px}
   .rp .dt{font-size:13px;color:var(--muted);margin-top:2px}
   .rp .why{font-size:14px;color:var(--red);margin-top:6px}
+  #printArea{display:none}
+  @media print{
+    @page{size:A4 landscape;margin:10mm}
+    body > *:not(#printArea){display:none !important}
+    #printArea{display:block;direction:rtl;font-family:Tahoma,Arial,sans-serif;color:#000}
+    html,body{background:#fff}
+  }
+  #printArea .ph{display:flex;align-items:center;gap:12px;border-bottom:2px solid #0b3d2e;padding-bottom:6px;margin-bottom:8px}
+  #printArea .ph img{width:58px;height:58px}
+  #printArea .ph h1{margin:0;font-size:18px;color:#0b3d2e}
+  #printArea .ph div{font-size:12px}
+  #printArea table{width:100%;border-collapse:collapse;font-size:11.5px}
+  #printArea td:nth-child(1),#printArea td:nth-child(2){white-space:nowrap}
+  #printArea th{background:#0b3d2e;color:#fff;padding:5px 3px;border:1px solid #0b3d2e;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printArea td{border:1px solid #999;padding:5px 3px;text-align:center;vertical-align:middle}
+  #printArea tr:nth-child(even) td{background:#f1f5f3;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printArea .ft{display:flex;justify-content:space-between;font-size:10px;margin-top:6px}
   .loading{text-align:center;color:var(--muted);padding:40px 0}
   .demo{background:#fff2d9;color:var(--amber);text-align:center;font-size:13px;padding:6px}
 </style>
@@ -231,6 +248,7 @@
 </div>
 
 <div id="toast" class="toast hidden"></div>
+<div id="printArea"></div>
 
 <script>
 /* ======== الإعدادات ======== */
@@ -516,11 +534,34 @@ function roundBar(){
       <option value="new:${next}">＋ مرحلة جديدة (المرحلة ${next})</option>
     </select>
     <button class="add" onclick="addMatch()">＋ إضافة مباراة${S.round !== 'all' ? ' إلى المرحلة ' + S.round : ''}</button>
+    ${S.round !== 'all' ? `<button class="add" style="border-style:solid;margin-top:8px" onclick="exportPdf()">📄 تصدير المرحلة ${S.round} PDF</button>` : ''}
   </div>`;
 }
 function pickRound(v){
   if (v.indexOf('new:') === 0){ S.round = v.slice(4); render(); addMatch(); return; }
   S.round = v; S.showPast = false; render();
+}
+
+/* ======== تصدير PDF ======== */
+function exportPdf(){
+  if (changeCount()){ alert('يوجد تعديلات غير محفوظة. اضغط «حفظ» أولاً ثم صدّر الملف.'); return; }
+  const ms = S.items.filter(it => it.r && !it.del && String(rnum(it.v[0])) === S.round).sort((a,b) => sortKey(a).localeCompare(sortKey(b)));
+  if (!ms.length){ alert('لا توجد مباريات في هذه المرحلة.'); return; }
+  const roles = S.data.roles;
+  const lr = r => /^(VAR|AVAR|RO)$/.test(r) ? `<span dir="ltr">${r}</span>` : esc(r);
+  const now = new Date(), stamp = now.toLocaleDateString('en-GB') + ' ' + now.toTimeString().slice(0,5);
+  $('printArea').innerHTML = `
+    <div class="ph"><img src="../reply/logo.png" alt="">
+      <div><h1>تعيينات الحكام – ${esc(S.tab)} – المرحلة ${esc(S.round)}</h1>
+      <div>الاتحاد اللبناني لكرة القدم – لجنة الحكام • عدد المباريات: ${ms.length}</div></div></div>
+    <table><thead><tr><th>التاريخ</th><th>الساعة</th><th>المباراة</th><th>الملعب</th>${roles.map(r => `<th>${lr(r)}</th>`).join('')}</tr></thead>
+    <tbody>${ms.map(it => `<tr><td>${esc(it.v[1])}</td><td>${esc(it.v[2])}</td><td><b>${esc(it.v[3])} × ${esc(it.v[4])}</b></td><td>${esc(it.v[5])}</td>${roles.map(r => `<td>${esc(it.v[col(r)] || '—')}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <div class="ft"><span>التوقيت بحسب توقيت بيروت.</span><span dir="ltr">${stamp}</span></div>`;
+  const old = document.title;
+  document.title = 'تعيينات ' + S.tab + ' - المرحلة ' + S.round;
+  const img = $('printArea').querySelector('img');
+  const go = () => { window.print(); setTimeout(() => { document.title = old; }, 1000); };
+  if (img.complete) setTimeout(go, 100); else { img.onload = go; img.onerror = go; }
 }
 
 function render(){
