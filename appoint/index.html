@@ -469,6 +469,23 @@ function clashes(it, role){
   if (!n || !it.v[1]) return [];
   return busyFor(it.v[1]).filter(b => norm(b.n) === norm(n) && !(b.key === it.key && b.role === role));
 }
+/* نفس النادي في المرحلة السابقة (الدرجة الأولى والثانية فقط) */
+const PREV_TABS = ['الدرجة الأولى', 'الدرجة الثانية'];
+function prevHits(it, name){
+  if (!name || PREV_TABS.indexOf(S.tab) < 0) return [];
+  const n = rnum(it.v[0]);
+  const clubs = [it.v[3], it.v[4]].filter(Boolean).map(norm);
+  if (!n || !clubs.length) return [];
+  const res = [];
+  S.items.forEach(m => {
+    if (m.del || m === it || rnum(m.v[0]) !== n - 1) return;
+    const club = [m.v[3], m.v[4]].find(t => t && clubs.indexOf(norm(t)) >= 0);
+    if (!club) return;
+    S.data.roles.forEach(r => { if (norm(m.v[col(r)]) === norm(name)) res.push({ club, role:r, m:(m.v[3]||'؟') + ' × ' + (m.v[4]||'؟') }); });
+  });
+  return res;
+}
+const prevOf = (it, role) => prevHits(it, it.v[col(role)]);
 function nameKnown(role, n){
   if (!n) return true;
   const list = role === ASSESSOR ? S.meta.assessors : S.meta.refs;
@@ -532,6 +549,7 @@ function card(it, isPast){
   if (isPast) tags += '<span class="tag">منتهية</span>';
   tags += missing ? `<span class="tag warn">ناقص ${missing}</span>` : '<span class="tag">الطاقم مكتمل ✓</span>';
   if (clashN) tags += `<span class="tag bad">⚠️ تعيين مزدوج</span>`;
+  if (roles.some(r => prevOf(it, r).length)) tags += `<span class="tag warn">⚠️ نفس النادي في المرحلة السابقة</span>`;
 
   let crew = '';
   if (!it.open) crew = '<div class="crew">' + roles.map(r => `<div><span>${esc(r)}</span><span class="${v[col(r)] ? '' : 'empty'}">${esc(v[col(r)] || '—')}</span></div>`).join('') + '</div>';
@@ -577,6 +595,8 @@ function pickField(it, c, label, kind){
     const cl = clashes(it, label);
     if (cl.length){ cls += ' bad'; note = '<div class="note bad">⚠️ معيّن أيضاً في نفس اليوم: ' + cl.map(b => esc(b.m + ' (' + b.t + '، ' + (b.tm||'') + ' – ' + b.role + ')')).join('؛ ') + '</div>'; }
     else if (n && !nameKnown(label, n)){ cls += ' warn'; note = '<div class="note warn">الاسم غير موجود في قائمة الحكام</div>'; }
+    const pv = prevOf(it, label);
+    if (pv.length){ if (cls === 'f') cls += ' warn'; note += '<div class="note warn">⚠️ عُيّن في المرحلة السابقة في مباراة ' + pv.map(b => esc(b.m + ' (' + b.role + ')')).join('؛ ') + ' – نفس النادي: ' + esc(pv[0].club) + '</div>'; }
   }
   return `<div class="${cls}"><label>${esc(label)}</label>
     <div class="pickrow"><button class="pick" onclick="openPicker('${it.key}',${c},'${kind}')">${n ? esc(n) : '<span class="ph">اختر…</span>'}</button>${n && (kind === 'ref' || kind === 'assessor') ? `<button class="x" aria-label="إزالة الاسم" onclick="setv('${it.key}',${c},'')">✕</button>` : ''}</div>${note}</div>`;
@@ -634,7 +654,8 @@ function drawPicker(){
   if (cur) h += `<li class="clear"><button onclick="pickVal('')">✕ إزالة «${esc(cur)}»</button></li>`;
   list.forEach(x => {
     const b = busy.filter(z => norm(z.n) === norm(x) && !(z.key === it.key && z.role === S.data.header[PK.c]));
-    h += `<li><button class="${x === cur ? 'cur' : ''}" data-v="${esc(x)}"><span>${esc(x)}</span>${b.length ? `<span class="busy">مُعيَّن اليوم: ${esc(b[0].m)}</span>` : ''}</button></li>`;
+    const pv = isPerson ? prevHits(it, x) : [];
+    h += `<li><button class="${x === cur ? 'cur' : ''}" data-v="${esc(x)}"><span>${esc(x)}</span><span style="display:flex;flex-direction:column;gap:3px;align-items:flex-end">${b.length ? `<span class="busy">مُعيَّن اليوم: ${esc(b[0].m)}</span>` : ''}${pv.length ? `<span class="busy">المرحلة السابقة: ${esc(pv[0].club)}</span>` : ''}</span></button></li>`;
   });
   if (!list.length) h += '<li class="none">لا يوجد اسم مطابق. أسماء الحكام تُضاف في ورقة Master list، والفرق والملاعب في ورقة القوائم.</li>';
   $('pkList').innerHTML = h;
@@ -657,6 +678,12 @@ $('saveBtn').onclick = async () => {
   }
   const dbl = todo.filter(it => !it.del && S.data.roles.some(r => clashes(it, r).length));
   if (dbl.length && !confirm('يوجد حكام معيّنون في أكثر من مباراة في نفس اليوم. هل تريد الحفظ رغم ذلك؟')) return;
+  const prv = [];
+  todo.filter(it => !it.del).forEach(it => S.data.roles.forEach(r => {
+    if (it.r && String(it.v[col(r)]||'') === String(it.o[col(r)]||'') && it.v[3] === it.o[3] && it.v[4] === it.o[4] && it.v[0] === it.o[0]) return;   // فقط الأسماء الجديدة
+    const pv = prevOf(it, r); if (pv.length) prv.push('• ' + it.v[col(r)] + ' – ' + pv[0].club);
+  }));
+  if (prv.length && !confirm('تنبيه: هؤلاء عُيّنوا في المرحلة السابقة في مباراة لنفس النادي:\n' + prv.join('\n') + '\n\nهل تريد الحفظ رغم ذلك؟')) return;
 
   const payload = { op:'save', tab:S.tab,
     changes: todo.filter(it => it.r && !it.del).map(it => ({ r:it.r, o:it.o, v:it.v })),
@@ -691,7 +718,8 @@ function demoApi(b){
               {r:7,v:['7','الأحد 29/11/2026','12:00','الشرق','توفير','الشرق','عباس شلهوب','','','فؤاد عكاشة']},
               {r:8,v:['7','الأحد 29/11/2026','12:00','اتلتيكو','الشباب الهري','الشانفيل','فاروق دمج','إبراهيم حوحو','محمد شمعة','']}] },
       'الدرجة الأولى':{ header:['المرحلة','التاريخ','الساعة','الفريق المضيف','الفريق الضيف','الملعب','الحكم','المساعد الأول','المساعد الثاني','الحكم الرابع','VAR','AVAR','RO','مراقب الحكام'],
-        rows:[{r:6,v:['8','الأحد 29/11/2026','14:15','النجمة','الحكمة','مدينة كميل شمعون الرياضية','وائل حيدر','','','','علي رضا','ربيع عميرات','كاظم الخنسا','محمد المولى']}] }
+        rows:[{r:6,v:['8','الأحد 29/11/2026','14:15','النجمة','الحكمة','مدينة كميل شمعون الرياضية','وائل حيدر','','','','علي رضا','ربيع عميرات','كاظم الخنسا','محمد المولى']},
+              {r:7,v:['7','الأحد 22/11/2026','16:00','العهد','النجمة','العهد','وائل حيدر','أحمد كمال','','','','','','']}] }
     }});
   const wait = x => new Promise(res => setTimeout(() => res(JSON.parse(JSON.stringify(x))), 250));
   if (b.op === 'sendcode') return wait(b.email.indexOf('@') > 0 ? { ok:true } : { ok:false, err:'notmember' });
