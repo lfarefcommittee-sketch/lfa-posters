@@ -385,13 +385,14 @@ async function loadRep(){
   try{
     const r = await api({ op:'report' });
     if (!r.ok){ if (r.err === 'auth'){ toLogin('انتهت جلسة الدخول، سجّل الدخول مجدداً.'); return; } throw new Error(r.err); }
+    if (!Array.isArray(r.rows)) throw new Error('السكربت المنشور لا يحتوي على التحديث الجديد (op report).');
     R.rows = r.rows;
     const rounds = [...new Set(r.rows.map(x => x[3]).filter(Boolean))];
     if (!R.round || (R.round !== '*' && rounds.indexOf(R.round) < 0)) R.round = rounds[0] || '*';
     $('repRound').innerHTML = rounds.map(x => `<option${x === R.round ? ' selected' : ''}>${esc(x)}</option>`).join('') +
       `<option value="*"${R.round === '*' ? ' selected' : ''}>كل المراحل</option>`;
     drawRep();
-  }catch(e){ $('repList').innerHTML = '<div class="loading">تعذّر تحميل التقرير.</div>'; }
+  }catch(e){ $('repList').innerHTML = '<div class="loading">تعذّر تحميل التقرير.<br><small style="direction:ltr;display:inline-block">' + esc(e && e.message || e) + '</small></div>'; }
 }
 function drawRep(){
   const inR = R.rows.filter(x => R.round === '*' || x[3] === R.round);
