@@ -122,6 +122,15 @@
 
   .toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:60;background:#17201c;color:#fff;
     padding:12px 18px;border-radius:12px;font-size:15px;max-width:90vw;text-align:center}
+  .rtabs{display:flex;gap:6px;margin-top:10px}
+  .rtabs button{flex:1;border:1.5px solid #d5ddd9;background:#fff;border-radius:12px;padding:9px 4px;font-size:14px;font-weight:700;color:#334}
+  .rtabs button b{display:block;font-size:20px}
+  .rtabs button.on{border-color:var(--green2);background:#e8f3ee;color:var(--green)}
+  .rp{background:#fff;border-radius:14px;padding:12px 14px;margin:8px 0;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .rp .nm{font-weight:700;font-size:17px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+  .rp .mt{font-size:14px;color:#334;margin-top:4px}
+  .rp .dt{font-size:13px;color:var(--muted);margin-top:2px}
+  .rp .why{font-size:14px;color:var(--red);margin-top:6px}
   .loading{text-align:center;color:var(--muted);padding:40px 0}
   .demo{background:#fff2d9;color:var(--amber);text-align:center;font-size:13px;padding:6px}
 </style>
@@ -163,6 +172,7 @@
     <button class="btn" id="openBtn" disabled>عرض المباريات</button>
   </div>
   <button class="btn hidden" id="logBtn" style="max-width:420px;background:#fff;color:var(--green2);border:2px solid #fff">📋 سجل التعديلات</button>
+  <button class="btn hidden" id="repBtn" style="max-width:420px;background:#fff;color:var(--green2);border:2px solid #fff">📊 تقرير الردود</button>
   <button class="link" id="logout">تسجيل الخروج</button>
 </section>
 
@@ -174,6 +184,25 @@
     <button id="logBack">رجوع</button>
   </div>
   <main id="logList"><div class="loading">جارٍ التحميل…</div></main>
+</section>
+
+<!-- REPORT (admins) -->
+<section id="scrRep" class="hidden">
+  <div class="bar">
+    <img src="../reply/logo.png" alt="">
+    <div class="t">تقرير الردود<small>تأكيد • اعتذار • لم يرد</small></div>
+    <button id="repReload">⟳</button>
+    <button id="repBack">رجوع</button>
+  </div>
+  <div class="roundbar" style="position:sticky;top:58px;z-index:15;background:var(--bg,#f3f5f4);padding:10px 14px">
+    <select id="repRound"></select>
+    <div class="rtabs">
+      <button data-s="✅ تأكيد" class="on">✅ المؤكدون<b id="nC">0</b></button>
+      <button data-s="❌ اعتذار">❌ المعتذرون<b id="nX">0</b></button>
+      <button data-s="⏳ لم يرد">⏳ لم يردوا<b id="nW">0</b></button>
+    </div>
+  </div>
+  <main id="repList"><div class="loading">جارٍ التحميل…</div></main>
 </section>
 
 <!-- LIST -->
@@ -244,7 +273,7 @@ const latin = t => String(t||'').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'
 const norm = s => String(s||'').replace(/[ً-ْـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
 
 /* ======== الشاشات ======== */
-function show(id){ ['scrPin','scrHome','scrList','scrLog'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0,0); }
+function show(id){ ['scrPin','scrHome','scrList','scrLog','scrRep'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0,0); }
 function toast(msg, ms){ const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add('hidden'), ms || 3000); }
 
 async function start(){
@@ -314,6 +343,7 @@ async function enter(){
     S.meta = m;
     if (m.user){ store('lfa_name', m.user); $('hello').textContent = 'مرحباً، ' + m.user; }
     $('logBtn').classList.toggle('hidden', !m.admin);
+    $('repBtn').classList.toggle('hidden', !m.admin);
     const sel = $('div');
     sel.innerHTML = '<option value="">— الدرجة —</option>' + m.tabs.map(t => `<option>${esc(t)}</option>`).join('');
     $('homeErr').textContent = '';
@@ -341,6 +371,44 @@ async function openLog(){
       </div></div>`).join('');
   }catch(e){ $('logList').innerHTML = '<div class="loading">تعذّر تحميل السجل.</div>'; }
 }
+/* ---- تقرير الردود ---- */
+const R = { rows:[], round:'', st:'✅ تأكيد' };
+$('repBtn').onclick = () => { show('scrRep'); loadRep(); };
+$('repBack').onclick = () => show('scrHome');
+$('repReload').onclick = loadRep;
+$('repRound').onchange = () => { R.round = $('repRound').value; drawRep(); };
+document.querySelectorAll('.rtabs button').forEach(b => b.onclick = () => {
+  R.st = b.dataset.s; document.querySelectorAll('.rtabs button').forEach(x => x.classList.toggle('on', x === b)); drawRep();
+});
+async function loadRep(){
+  $('repList').innerHTML = '<div class="loading">جارٍ التحميل…</div>';
+  try{
+    const r = await api({ op:'report' });
+    if (!r.ok){ if (r.err === 'auth'){ toLogin('انتهت جلسة الدخول، سجّل الدخول مجدداً.'); return; } throw new Error(r.err); }
+    R.rows = r.rows;
+    const rounds = [...new Set(r.rows.map(x => x[3]).filter(Boolean))];
+    if (!R.round || (R.round !== '*' && rounds.indexOf(R.round) < 0)) R.round = rounds[0] || '*';
+    $('repRound').innerHTML = rounds.map(x => `<option${x === R.round ? ' selected' : ''}>${esc(x)}</option>`).join('') +
+      `<option value="*"${R.round === '*' ? ' selected' : ''}>كل المراحل</option>`;
+    drawRep();
+  }catch(e){ $('repList').innerHTML = '<div class="loading">تعذّر تحميل التقرير.</div>'; }
+}
+function drawRep(){
+  const inR = R.rows.filter(x => R.round === '*' || x[3] === R.round);
+  const n = s => inR.filter(x => x[0] === s).length;
+  $('nC').textContent = n('✅ تأكيد'); $('nX').textContent = n('❌ اعتذار'); $('nW').textContent = n('⏳ لم يرد');
+  const list = inR.filter(x => x[0] === R.st);
+  if (!list.length){ $('repList').innerHTML = '<div class="info">لا يوجد.</div>'; return; }
+  $('repList').innerHTML = list.map(x => `
+    <div class="rp">
+      <div class="nm"><span>${esc(x[1])}</span><span class="tag">${esc(x[2])}</span></div>
+      <div class="mt">⚽ ${esc(x[4])}</div>
+      <div class="dt">${R.round === '*' ? esc(x[3]) + ' • ' : ''}📅 ${esc(x[5])} • 🕒 ${esc(x[6])} • 📍 ${esc(x[7])}</div>
+      ${x[8] ? `<div class="why">السبب: ${esc(x[8])}</div>` : ''}
+      ${x[9] && R.st !== '⏳ لم يرد' ? `<div class="dt">${esc(x[9])}</div>` : ''}
+    </div>`).join('');
+}
+
 $('logout').onclick = async () => { try{ await api({ op:'logout' }); }catch(e){} toLogin(); };
 $('div').onchange = () => { $('openBtn').disabled = !$('div').value; if ($('div').value) $('openBtn').click(); };
 $('openBtn').onclick = () => openTab($('div').value);
@@ -629,6 +697,11 @@ function demoApi(b){
   if (b.op === 'verify') return wait(b.code === '123456' ? { ok:true, token:'demo', user:'عضو تجريبي' } : { ok:false, err:'badcode' });
   if (b.op === 'meta') return wait(Object.assign({ user:'عضو تجريبي', admin:true }, D.meta));
   if (b.op === 'log') return wait({ ok:true, rows:[['2026-11-27 22:10','Ali Rida','aliredaalireda26@hotmail.com','تحت ال15','اتلتيكو × الشباب الهري (الأحد 29/11/2026، 12:00)','المساعد الأول: أحمد عبيد ← إبراهيم حوحو\nمراقب الحكام: احمد حموضة ← —']] });
+  if (b.op === 'report') return wait({ ok:true, rows:[
+    ['✅ تأكيد','فاروق دمج','الحكم','تحت ال15 – المرحلة السابعة','اتلتيكو × الشباب الهري','الأحد 29 تشرين الثاني 2026','12:00','الشانفيل','',''],
+    ['❌ اعتذار','محمد شمعة','المساعد الثاني','تحت ال15 – المرحلة السابعة','اتلتيكو × الشباب الهري','الأحد 29 تشرين الثاني 2026','12:00','الشانفيل','سفر',''],
+    ['⏳ لم يرد','إبراهيم حوحو','المساعد الأول','تحت ال15 – المرحلة السابعة','اتلتيكو × الشباب الهري','الأحد 29 تشرين الثاني 2026','12:00','الشانفيل','',''],
+    ['✅ تأكيد','وائل حيدر','الحكم','الدرجة الأولى – المرحلة الثامنة','النجمة × الحكمة','الأحد 29 تشرين الثاني 2026','14:15','مدينة كميل شمعون الرياضية','','']] });
   if (b.op === 'list'){
     const t = D.tabs[b.tab] || { header:['المرحلة','التاريخ','الساعة','الفريق المضيف','الفريق الضيف','الملعب','الحكم','المساعد الأول','المساعد الثاني','مراقب الحكام'], rows:[] };
     const busy = {};
