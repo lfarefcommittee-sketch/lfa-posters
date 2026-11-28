@@ -311,6 +311,7 @@ async function start(){
 
 function toLogin(msg){
   S.token = ''; store('lfa_tok', null);
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);   // بعد الدخول: الصفحة الرئيسية دائماً
   $('stepEmail').classList.remove('hidden'); $('stepCode').classList.add('hidden');
   $('email').value = load('lfa_email');
   $('emailErr').textContent = msg || '';
