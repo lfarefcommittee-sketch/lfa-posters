@@ -23,6 +23,7 @@
   .bar img{width:34px;height:34px;border-radius:50%;background:#fff;padding:2px}
   .bar .t{flex:1;font-weight:700;font-size:17px}
   .bar .t small{display:block;font-weight:400;font-size:12px;opacity:.8}
+  .bar .out{background:transparent;border:1px solid rgba(255,255,255,.45);padding:7px 10px;font-size:14px}
   .bar button{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:10px;padding:8px 12px;font-size:15px}
 
   /* home & pin */
@@ -199,6 +200,7 @@
     <img src="../reply/logo.png" alt="">
     <div class="t">سجل التعديلات<small>من عدّل ماذا ومتى</small></div>
     <button id="logBack">رجوع</button>
+    <button class="out" onclick="doLogout()">خروج</button>
   </div>
   <main id="logList"><div class="loading">جارٍ التحميل…</div></main>
 </section>
@@ -210,6 +212,7 @@
     <div class="t">تقرير الردود<small>تأكيد • اعتذار • لم يرد</small></div>
     <button id="repReload">⟳</button>
     <button id="repBack">رجوع</button>
+    <button class="out" onclick="doLogout()">خروج</button>
   </div>
   <div class="roundbar" style="position:sticky;top:58px;z-index:15;background:var(--bg,#f3f5f4);padding:10px 14px">
     <select id="repRound"></select>
@@ -228,6 +231,7 @@
     <img src="../reply/logo.png" alt="">
     <div class="t"><span id="tabName"></span><small id="tabSub"></small></div>
     <button id="backBtn">رجوع</button>
+    <button class="out" onclick="doLogout()">خروج</button>
   </div>
   <main id="list"><div class="loading">جارٍ التحميل…</div></main>
   <div class="savebar">
@@ -431,7 +435,13 @@ function drawRep(){
     </div>`).join('');
 }
 
-$('logout').onclick = async () => { try{ await api({ op:'logout' }); }catch(e){} toLogin(); };
+async function doLogout(){
+  if (S.items && changeCount && S.data && changeCount() && !confirm('يوجد تعديلات غير محفوظة ستضيع. هل تريد تسجيل الخروج؟')) return;
+  if (!confirm('تسجيل الخروج من صفحة التعيينات؟')) return;
+  try{ await api({ op:'logout' }); }catch(e){}
+  S.items = []; toLogin();
+}
+$('logout').onclick = doLogout;
 $('div').onchange = () => { $('openBtn').disabled = !$('div').value; if ($('div').value) $('openBtn').click(); };
 $('openBtn').onclick = () => openTab($('div').value);
 
