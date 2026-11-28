@@ -272,6 +272,9 @@ function shortDate(s){ const i = toISO(s); if(!i) return s || 'بدون تاري
 const latin = t => String(t||'').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 const norm = s => String(s||'').replace(/[ً-ْـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
 
+// ترتيب أبجدي عربي: أ/إ/آ = ا، ة = ه، ى = ي
+const abc = (a, b) => norm(a).localeCompare(norm(b), 'ar') || String(a).localeCompare(String(b), 'ar');
+
 /* ======== الشاشات ======== */
 function show(id){ ['scrPin','scrHome','scrList','scrLog','scrRep'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0,0); }
 function toast(msg, ms){ const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add('hidden'), ms || 3000); }
@@ -637,6 +640,7 @@ function openPicker(k, c, kind){
   else if (kind === 'stadium') opts = S.meta.stadiums.slice();
   else if (kind === 'assessor') opts = S.meta.assessors.slice();
   else opts = S.meta.refs.slice();
+  if (kind === 'ref' || kind === 'assessor') opts.sort(abc);
   PK = { k, c, kind, opts };
   $('pkTitle').textContent = title;
   $('pkSearch').value = '';
