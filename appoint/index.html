@@ -138,16 +138,16 @@
     #printArea{display:block;direction:rtl;font-family:Tahoma,Arial,sans-serif;color:#000}
     html,body{background:#fff}
   }
-  #printArea .ph{display:flex;align-items:center;gap:12px;border-bottom:2px solid #0b3d2e;padding-bottom:6px;margin-bottom:8px}
-  #printArea .ph img{width:58px;height:58px}
-  #printArea .ph h1{margin:0;font-size:18px;color:#0b3d2e}
-  #printArea .ph div{font-size:12px}
-  #printArea table{width:100%;border-collapse:collapse;font-size:11.5px}
-  #printArea td:nth-child(1),#printArea td:nth-child(2){white-space:nowrap}
-  #printArea th{background:#0b3d2e;color:#fff;padding:5px 3px;border:1px solid #0b3d2e;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  #printArea td{border:1px solid #999;padding:5px 3px;text-align:center;vertical-align:middle}
-  #printArea tr:nth-child(even) td{background:#f1f5f3;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  #printArea .ft{display:flex;justify-content:space-between;font-size:10px;margin-top:6px}
+  .pdoc .ph{display:flex;align-items:center;gap:12px;border-bottom:2px solid #0b3d2e;padding-bottom:6px;margin-bottom:8px}
+  .pdoc .ph img{width:58px;height:58px}
+  .pdoc .ph h1{margin:0;font-size:18px;color:#0b3d2e}
+  .pdoc .ph div{font-size:12px}
+  .pdoc table{width:100%;border-collapse:collapse;font-size:11.5px}
+  .pdoc td:nth-child(1),.pdoc td:nth-child(2){white-space:nowrap}
+  .pdoc th{background:#0b3d2e;color:#fff;padding:5px 3px;border:1px solid #0b3d2e;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pdoc td{border:1px solid #999;padding:5px 3px;text-align:center;vertical-align:middle}
+  .pdoc tr:nth-child(even) td{background:#f1f5f3;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pdoc .ft{display:flex;justify-content:space-between;font-size:10px;margin-top:6px}
   .loading{text-align:center;color:var(--muted);padding:40px 0}
   .demo{background:#fff2d9;color:var(--amber);text-align:center;font-size:13px;padding:6px}
 </style>
@@ -248,7 +248,7 @@
 </div>
 
 <div id="toast" class="toast hidden"></div>
-<div id="printArea"></div>
+<div id="printArea" class="pdoc"></div>
 
 <script>
 /* ======== الإعدادات ======== */
@@ -557,12 +557,102 @@ function exportPdf(){
     <table><thead><tr><th>التاريخ</th><th>الساعة</th><th>المباراة</th><th>الملعب</th>${roles.map(r => `<th>${lr(r)}</th>`).join('')}</tr></thead>
     <tbody>${ms.map(it => `<tr><td>${esc(it.v[1])}</td><td>${esc(it.v[2])}</td><td><b>${esc(it.v[3])} × ${esc(it.v[4])}</b></td><td>${esc(it.v[5])}</td>${roles.map(r => `<td>${esc(it.v[col(r)] || '—')}</td>`).join('')}</tr>`).join('')}</tbody></table>
     <div class="ft"><span>التوقيت بحسب توقيت بيروت.</span><span dir="ltr">${stamp}</span></div>`;
-  const old = document.title;
-  document.title = 'تعيينات ' + S.tab + ' - المرحلة ' + S.round;
-  const img = $('printArea').querySelector('img');
-  const go = () => { window.print(); setTimeout(() => { document.title = old; }, 1000); };
-  if (img.complete) setTimeout(go, 100); else { img.onload = go; img.onerror = go; }
+  const name = 'تعيينات ' + S.tab + ' - المرحلة ' + S.round;
+  const fallback = () => { const old = document.title; document.title = name; window.print(); setTimeout(() => { document.title = old; }, 1000); };
+  const head = ['التاريخ', 'الساعة', 'المباراة', 'الملعب'].concat(roles);
+  const body = ms.map(it => [it.v[1], it.v[2], (it.v[3]||'') + ' × ' + (it.v[4]||''), it.v[5]].concat(roles.map(r => it.v[col(r)] || '—')));
+  toast('جارٍ تجهيز ملف PDF…', 8000);
+  Promise.all([loadPdfLib(), loadImg('../reply/logo.png')]).then(([, logo]) => {
+    const pages = drawPdfPages(S.tab, S.round, head, body, logo, stamp);
+    const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    pages.forEach((c, k) => { if (k) doc.addPage(); doc.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 297, 210); });
+    doc.save(name + '.pdf');
+    toast('تم تنزيل الملف ✅');
+  }).catch(e => { console.error(e); fallback(); });
 }
+function loadImg(src){ return new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; }); }
+let pdfLib = null;
+function loadPdfLib(){
+  if (window.jspdf) return Promise.resolve();
+  return pdfLib || (pdfLib = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'jspdf.umd.min.js'; sc.onload = ok; sc.onerror = () => { pdfLib = null; no(); }; document.head.appendChild(sc); }));
+}
+// يرسم الجدول على صفحات A4 أفقية (يستعمل رسم المتصفح للنص العربي)
+function drawPdfPages(tab, round, head, body, logo, stamp){
+  const PW = 1123, PH = 794, SC = 2, M = 30, FONT = 'Tahoma, Arial, sans-serif';
+  const GREEN = '#0b3d2e', LINE = '#9aa5a0', ALT = '#f1f5f3';
+  const mk = () => { const c = document.createElement('canvas'); c.width = PW*SC; c.height = PH*SC;
+    const x = c.getContext('2d'); x.scale(SC, SC); x.fillStyle = '#fff'; x.fillRect(0,0,PW,PH); x.direction = 'rtl'; x.textBaseline = 'middle'; return [c, x]; };
+  const [, mx] = mk();
+  let fs = 12.5;
+  const font = (w, z) => (w ? 'bold ' : '') + z + 'px ' + FONT;
+  const W = PW - 2*M;
+  // عرض الأعمدة حسب أطول نص، مع التفاف الأسماء الطويلة
+  const widths = z => head.map((h, c) => {
+    mx.font = font(true, z); let w = mx.measureText(h).width;
+    body.forEach(r => { mx.font = font(c === 2, z); w = Math.max(w, mx.measureText(String(r[c]||'')).width); });
+    return w + 14;
+  });
+  let cw = widths(fs);
+  while (cw.reduce((a,b) => a+b, 0) > W && fs > 10){ fs -= 0.5; cw = widths(fs); }
+  const tot = cw.reduce((a,b) => a+b, 0);
+  if (tot > W){   // تصغير الأعمدة الطويلة (يلتف النص)
+    const fixed = [0,1];
+    const flex = cw.map((w,c) => fixed.indexOf(c) < 0 ? w : 0), fsum = flex.reduce((a,b)=>a+b,0);
+    const room = W - cw[0] - cw[1];
+    cw = cw.map((w,c) => fixed.indexOf(c) < 0 ? w * room / fsum : w);
+  } else cw = cw.map(w => w * W / tot);
+  const LH = fs * 1.45;
+  const wrap = (t, w, bold) => {
+    mx.font = font(bold, fs); t = String(t||'');
+    if (mx.measureText(t).width <= w - 10) return [t];
+    const words = t.split(' '), out = []; let cur = '';
+    words.forEach(wd => { const tr = cur ? cur + ' ' + wd : wd; if (mx.measureText(tr).width <= w - 10 || !cur) cur = tr; else { out.push(cur); cur = wd; } });
+    if (cur) out.push(cur); return out;
+  };
+  const hLines = head.map((h,c) => wrap(h, cw[c], true));
+  const hH = Math.max(...hLines.map(l => l.length)) * LH + 10;
+  const rows = body.map(r => { const lines = r.map((t,c) => wrap(t, cw[c], c === 2)); return { lines, h: Math.max(...lines.map(l => l.length)) * LH + 10 }; });
+  const pages = [];
+  let k = 0, pageNo = 0;
+  while (k < rows.length || !pages.length){
+    const [c, x] = mk(); pages.push(c); pageNo++;
+    let y = M;
+    // الرأس
+    if (logo) x.drawImage(logo, PW - M - 62, y, 62, 62);
+    x.textAlign = 'right'; x.fillStyle = GREEN; x.font = font(true, 22);
+    x.fillText('تعيينات الحكام – ' + tab + ' – المرحلة ' + round, PW - M - 76, y + 20);
+    x.fillStyle = '#222'; x.font = font(false, 13);
+    x.fillText('الاتحاد اللبناني لكرة القدم – لجنة الحكام • عدد المباريات: ' + body.length, PW - M - 76, y + 46);
+    y += 72; x.fillStyle = GREEN; x.fillRect(M, y, W, 2.5); y += 12;
+    const cell = (cx, cy, w, h, lines, bold, color) => {
+      x.font = font(bold, fs); x.fillStyle = color; x.textAlign = 'center';
+      const top = cy + (h - lines.length * LH) / 2 + LH / 2;
+      lines.forEach((l, i) => x.fillText(l, cx + w/2, top + i*LH));
+    };
+    // رأس الجدول
+    let cx = PW - M;
+    x.fillStyle = GREEN; x.fillRect(M, y, W, hH);
+    head.forEach((h, ci) => { cx -= cw[ci]; cell(cx, y, cw[ci], hH, hLines[ci], true, '#fff'); });
+    y += hH;
+    let n = 0;
+    while (k < rows.length && (y + rows[k].h <= PH - M - 24 || n === 0)){
+      const r = rows[k];
+      if (k % 2) { x.fillStyle = ALT; x.fillRect(M, y, W, r.h); }
+      cx = PW - M;
+      x.strokeStyle = LINE; x.lineWidth = 0.8;
+      r.lines.forEach((l, ci) => { cx -= cw[ci]; x.strokeRect(cx, y, cw[ci], r.h); cell(cx, y, cw[ci], r.h, l, ci === 2, '#000'); });
+      y += r.h; k++; n++;
+    }
+    // التذييل
+    x.fillStyle = '#333'; x.font = font(false, 11);
+    x.textAlign = 'right'; x.fillText('التوقيت بحسب توقيت بيروت.', PW - M, PH - M + 4);
+    x.textAlign = 'left'; x.direction = 'ltr'; x.fillText(stamp, M, PH - M + 4); x.direction = 'rtl';
+    if (!rows.length) break;
+  }
+  if (pages.length > 1) pages.forEach((c, i) => { const x = c.getContext('2d'); x.setTransform(SC,0,0,SC,0,0); x.fillStyle = '#333'; x.font = font(false, 11); x.textAlign = 'center'; x.direction = 'ltr'; x.fillText((i+1) + ' / ' + pages.length, PW/2, PH - M + 4); });
+  return pages;
+}
+
 
 function render(){
   const today = todayISO();
