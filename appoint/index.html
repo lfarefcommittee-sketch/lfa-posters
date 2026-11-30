@@ -6,6 +6,12 @@
 <meta name="theme-color" content="#0b3d2e">
 <title>LFA – تعيينات الحكام</title>
 <link rel="icon" href="../reply/logo.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="تعيينات LFA">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
   :root{
     --green:#0b3d2e; --green2:#14684d; --red:#c5221f; --amber:#b26a00;
@@ -151,6 +157,18 @@
   .pdoc .ft{display:flex;justify-content:space-between;font-size:10px;margin-top:6px}
   .loading{text-align:center;color:var(--muted);padding:40px 0}
   .demo{background:#fff2d9;color:var(--amber);text-align:center;font-size:13px;padding:6px}
+
+  /* add to home screen */
+  .inst{display:block;width:100%;max-width:420px;margin:14px auto 0;border:0;border-radius:12px;padding:14px;
+    font-size:17px;font-weight:700;background:#1e8e3e;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+  .iov{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+  .isheet{background:#fff;width:100%;max-width:480px;border-radius:20px 20px 0 0;padding:20px 20px max(20px,env(safe-area-inset-bottom));text-align:right}
+  .isheet h3{margin:0 0 4px;color:var(--green);font-size:19px;text-align:center}
+  .isheet .icon{display:block;width:64px;height:64px;border-radius:14px;margin:0 auto 10px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+  .isheet ol{margin:12px 0;padding-right:22px;font-size:16.5px;line-height:1.9}
+  .isheet b.k{display:inline-block;background:#eef2f0;border-radius:8px;padding:0 8px;color:var(--ink)}
+  .isheet .tip{background:#fff2d9;color:#7a4b00;border-radius:12px;padding:10px 12px;font-size:14px;margin:6px 0 4px}
+  .isheet .btn{margin-top:12px}
 </style>
 </head>
 <body>
@@ -176,6 +194,7 @@
     <button class="btn" id="codeBtn">دخول</button>
     <div class="row-links"><button class="link" id="resendBtn">إعادة إرسال الرمز</button><button class="link" id="changeEmail">تغيير البريد</button></div>
   </div>
+  <button class="inst hidden" data-inst>📲 أضف الصفحة إلى الشاشة الرئيسية</button>
 </section>
 
 <!-- HOME -->
@@ -191,6 +210,7 @@
   </div>
   <button class="btn hidden" id="logBtn" style="max-width:420px;background:#fff;color:var(--green2);border:2px solid #fff">📋 سجل التعديلات</button>
   <button class="btn hidden" id="repBtn" style="max-width:420px;background:#fff;color:var(--green2);border:2px solid #fff">📊 تقرير الردود</button>
+  <button class="inst hidden" data-inst>📲 أضف الصفحة إلى الشاشة الرئيسية</button>
   <button class="link" id="logout">تسجيل الخروج</button>
 </section>
 
@@ -895,6 +915,62 @@ function demoApi(b){
 }
 
 start();
+</script>
+
+<!-- Add to home screen guide -->
+<div id="instOv" class="iov hidden">
+  <div class="isheet">
+    <img class="icon" src="apple-touch-icon.png" alt="">
+    <h3>إضافة الصفحة إلى الشاشة الرئيسية</h3>
+    <div id="instIos" class="hidden">
+      <ol>
+        <li>اضغط زر المشاركة <b class="k">⬆️</b> في أسفل الشاشة<br><small style="color:var(--muted)">(إذا لم يظهر، اضغط <b class="k">⋯</b> ثم «مشاركة»)</small></li>
+        <li>انزل قليلاً واختر <b class="k">إضافة إلى الشاشة الرئيسية ➕</b></li>
+        <li>اضغط <b class="k">إضافة</b> في أعلى الشاشة</li>
+      </ol>
+      <div class="tip">⚠️ يجب فتح الرابط في <b>Safari</b>. إذا فتحته من واتساب ولم تجد الخيار، اضغط أيقونة البوصلة 🧭 أو «فتح في Safari» أولاً.</div>
+    </div>
+    <div id="instAnd" class="hidden">
+      <ol>
+        <li>اضغط النقاط الثلاث <b class="k">⋮</b> في أعلى الشاشة</li>
+        <li>اختر <b class="k">إضافة إلى الشاشة الرئيسية</b> أو <b class="k">تثبيت التطبيق</b></li>
+        <li>اضغط <b class="k">إضافة</b> / <b class="k">تثبيت</b></li>
+      </ol>
+      <div class="tip">⚠️ إذا فتحت الرابط من واتساب، اضغط <b class="k">⋮</b> ثم «فتح في Chrome» أولاً.</div>
+    </div>
+    <p style="font-size:14px;color:var(--muted);margin:8px 0 0">بعدها تظهر أيقونة اللجنة مع التطبيقات وتفتح الصفحة مباشرة. قد يُطلب منك تسجيل الدخول مرة واحدة من الأيقونة.</p>
+    <button class="btn" id="instClose">حسناً</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  var ua = navigator.userAgent || '';
+  var ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var deferred = null;
+  var btns = document.querySelectorAll('[data-inst]');
+  function show(on){ for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('hidden', !on); }
+  if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(function(){}); }
+  if (standalone) { show(false); return; }
+  show(true);
+  window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); deferred = e; });
+  window.addEventListener('appinstalled', function(){ deferred = null; show(false); });
+  function guide(){
+    document.getElementById('instIos').classList.toggle('hidden', !ios);
+    document.getElementById('instAnd').classList.toggle('hidden', ios);
+    document.getElementById('instOv').classList.remove('hidden');
+  }
+  for (var i = 0; i < btns.length; i++) btns[i].onclick = function(){
+    if (deferred) {
+      var d = deferred; deferred = null;
+      d.prompt();
+      d.userChoice.then(function(r){ if (r && r.outcome === 'accepted') show(false); }).catch(function(){});
+    } else guide();
+  };
+  document.getElementById('instClose').onclick = function(){ document.getElementById('instOv').classList.add('hidden'); };
+  document.getElementById('instOv').onclick = function(e){ if (e.target === this) this.classList.add('hidden'); };
+})();
 </script>
 </body>
 </html>
