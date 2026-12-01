@@ -236,7 +236,7 @@
   </div>
   <div class="roundbar" style="position:sticky;top:58px;z-index:15;background:var(--bg,#f3f5f4);padding:10px 14px">
     <select id="repRound"></select>
-    <button class="add" id="repPdf" style="border-style:solid;margin-top:8px">📄 تصدير التقرير PDF</button>
+    <button class="add" id="repPdf" style="border-style:solid;margin-top:8px">📄 تصدير «المؤكدون» PDF</button>
     <div class="rtabs">
       <button data-s="✅ تأكيد" class="on">✅ المؤكدون<b id="nC">0</b></button>
       <button data-s="❌ اعتذار">❌ المعتذرون<b id="nX">0</b></button>
@@ -425,7 +425,7 @@ $('repBack').onclick = () => show('scrHome');
 $('repReload').onclick = loadRep;
 $('repRound').onchange = () => { R.round = $('repRound').value; drawRep(); };
 document.querySelectorAll('.rtabs button').forEach(b => b.onclick = () => {
-  R.st = b.dataset.s; document.querySelectorAll('.rtabs button').forEach(x => x.classList.toggle('on', x === b)); drawRep();
+  R.st = b.dataset.s; document.querySelectorAll('.rtabs button').forEach(x => x.classList.toggle('on', x === b)); drawRep(); repPdfLabel();
 });
 async function loadRep(){
   $('repList').innerHTML = '<div class="loading">جارٍ التحميل…</div>';
@@ -457,38 +457,34 @@ function drawRep(){
     </div>`).join('');
 }
 
-/* تصدير تقرير الردود PDF (المرحلة المختارة أو كل المراحل، كل الحالات) */
+/* تصدير تقرير الردود PDF: المؤكدون / المعتذرون / لم يردوا (حسب الزر المختار) للمرحلة المختارة أو كل المراحل */
+const REP_LBL = { '✅ تأكيد':'المؤكدون', '❌ اعتذار':'المعتذرون', '⏳ لم يرد':'لم يردوا' };
+function repPdfLabel(){ $('repPdf').textContent = '📄 تصدير «' + REP_LBL[R.st] + '» PDF'; }
 $('repPdf').onclick = exportRepPdf;
 function exportRepPdf(){
   if (!R.rows.length){ alert('التقرير غير محمّل بعد.'); return; }
   const ROLES = ['الحكم','الحكم الأول','المساعد الأول','الحكم الثاني','المساعد الثاني','الحكم الثالث','الحكم الرابع','الميقاتي','VAR','AVAR','RO','مراقب الحكام'];
-  const ST = ['✅ تأكيد','⏳ لم يرد','❌ اعتذار','🚫 ملغى'];
   const rounds = [...new Set(R.rows.map(x => x[3]).filter(Boolean))];
-  const inR = R.rows.map((x, i) => ({ x, i })).filter(o => R.round === '*' || o.x[3] === R.round);
-  if (!inR.length){ alert('لا يوجد ما يُصدَّر.'); return; }
+  const inR = R.rows.map((x, i) => ({ x, i })).filter(o => (R.round === '*' || o.x[3] === R.round) && o.x[0] === R.st);
+  const lbl = REP_LBL[R.st], all = R.round === '*';
+  if (!inR.length){ alert('لا يوجد «' + lbl + '» في ' + (all ? 'كل المراحل' : R.round) + '.'); return; }
   const mFirst = {}; inR.forEach(o => { const k = o.x[3] + '|' + o.x[4] + '|' + o.x[5]; if (!(k in mFirst)) mFirst[k] = o.i; });
   const ri = r => { const i = ROLES.indexOf(r); return i < 0 ? 99 : i; };
-  const si = s => { const i = ST.indexOf(s); return i < 0 ? 9 : i; };
   inR.sort((a, b) => rounds.indexOf(a.x[3]) - rounds.indexOf(b.x[3])
-    || mFirst[a.x[3]+'|'+a.x[4]+'|'+a.x[5]] - mFirst[b.x[3]+'|'+b.x[4]+'|'+b.x[5]]
-    || (a.x[0] === '🚫 ملغى') - (b.x[0] === '🚫 ملغى') || ri(a.x[2]) - ri(b.x[2]) || si(a.x[0]) - si(b.x[0]));
-  const all = R.round === '*';
-  const head = (all ? ['المسابقة والمرحلة'] : []).concat(['الحالة','الاسم','المهمة','المباراة','التاريخ','الساعة','الملعب','سبب الاعتذار / ملاحظة']);
+    || mFirst[a.x[3]+'|'+a.x[4]+'|'+a.x[5]] - mFirst[b.x[3]+'|'+b.x[4]+'|'+b.x[5]] || ri(a.x[2]) - ri(b.x[2]));
+  const why = R.st === '❌ اعتذار';
+  const head = (all ? ['المسابقة والمرحلة'] : []).concat(['الاسم','المهمة','المباراة','التاريخ','الساعة','الملعب']).concat(why ? ['سبب الاعتذار'] : []);
   const off = all ? 1 : 0;
-  const body = inR.map(o => (all ? [o.x[3]] : []).concat([o.x[0], o.x[1], o.x[2], o.x[4], o.x[5], o.x[6], o.x[7], o.x[8] || (o.x[0] === '🚫 ملغى' ? (o.x[9] || 'أُلغي التعيين') : '')]));
-  const n = s => inR.filter(o => o.x[0] === s).length;
-  const sub = 'لجنة الحكام – الاتحاد اللبناني لكرة القدم • ✅ أكّدوا: ' + n('✅ تأكيد') + '   ❌ اعتذروا: ' + n('❌ اعتذار') + '   ⏳ لم يردّوا: ' + n('⏳ لم يرد') + '   🚫 ملغى: ' + n('🚫 ملغى');
-  const title = 'تقرير ردود الحكام – ' + (all ? 'كل المراحل' : R.round);
-  const colors = { '✅ تأكيد':'#137333', '❌ اعتذار':'#c5221f', '⏳ لم يرد':'#8a5a00', '🚫 ملغى':'#78909c' };
-  const bgs = { '❌ اعتذار':'#fce8e6', '⏳ لم يرد':'#fef7e0', '🚫 ملغى':'#eceff1' };
-  // تلوين: صف كل مباراة بلون متناوب، والحالات الخاصة بخلفية واضحة
+  const body = inR.map(o => (all ? [o.x[3]] : []).concat([o.x[1], o.x[2], o.x[4], o.x[5], o.x[6], o.x[7]]).concat(why ? [o.x[8] || ''] : []));
+  const title = 'تقرير الردود – ' + lbl + ' – ' + (all ? 'كل المراحل' : R.round);
+  const sub = 'لجنة الحكام – الاتحاد اللبناني لكرة القدم • العدد: ' + inR.length;
   let g = -1, last = ''; const grp = inR.map(o => { const k = o.x[3]+'|'+o.x[4]+'|'+o.x[5]; if (k !== last){ g++; last = k; } return g; });
-  const opt = { title, sub, boldCol: off + 3,
+  const opt = { title, sub, boldCol: off + 2,
     foot: 'المصدر: «LFA سجل الاعتذارات» – تقرير الردود. التوقيت بحسب توقيت بيروت.',
-    rowBg: k => bgs[inR[k].x[0]] || (grp[k] % 2 ? '#f1f5f3' : '#ffffff'),
-    color: (k, c) => c === off ? colors[inR[k].x[0]] : (c === off + 7 ? '#c5221f' : (inR[k].x[0] === '🚫 ملغى' ? '#78909c' : null)) };
+    rowBg: k => grp[k] % 2 ? '#f1f5f3' : '#ffffff',
+    color: (k, c) => (why && c === head.length - 1) ? '#c5221f' : null };
   const now = new Date(), stamp = now.toLocaleDateString('en-GB') + ' ' + now.toTimeString().slice(0,5);
-  const name = 'تقرير الردود - ' + (all ? 'كل المراحل' : R.round);
+  const name = 'تقرير الردود - ' + lbl + ' - ' + (all ? 'كل المراحل' : R.round);
   toast('جارٍ تجهيز ملف PDF…', 8000);
   Promise.all([loadPdfLib(), loadImg('../reply/logo.png')]).then(([, logo]) => {
     const pages = drawPdfPages('', '', head, body, logo, stamp, opt);
