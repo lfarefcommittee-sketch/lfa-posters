@@ -236,6 +236,7 @@
   </div>
   <div class="roundbar" style="position:sticky;top:58px;z-index:15;background:var(--bg,#f3f5f4);padding:10px 14px">
     <select id="repRound"></select>
+    <button class="add" id="repPdf" style="border-style:solid;margin-top:8px">📄 تصدير التقرير PDF</button>
     <div class="rtabs">
       <button data-s="✅ تأكيد" class="on">✅ المؤكدون<b id="nC">0</b></button>
       <button data-s="❌ اعتذار">❌ المعتذرون<b id="nX">0</b></button>
@@ -456,6 +457,48 @@ function drawRep(){
     </div>`).join('');
 }
 
+/* تصدير تقرير الردود PDF (المرحلة المختارة أو كل المراحل، كل الحالات) */
+$('repPdf').onclick = exportRepPdf;
+function exportRepPdf(){
+  if (!R.rows.length){ alert('التقرير غير محمّل بعد.'); return; }
+  const ROLES = ['الحكم','الحكم الأول','المساعد الأول','الحكم الثاني','المساعد الثاني','الحكم الثالث','الحكم الرابع','الميقاتي','VAR','AVAR','RO','مراقب الحكام'];
+  const ST = ['✅ تأكيد','⏳ لم يرد','❌ اعتذار','🚫 ملغى'];
+  const rounds = [...new Set(R.rows.map(x => x[3]).filter(Boolean))];
+  const inR = R.rows.map((x, i) => ({ x, i })).filter(o => R.round === '*' || o.x[3] === R.round);
+  if (!inR.length){ alert('لا يوجد ما يُصدَّر.'); return; }
+  const mFirst = {}; inR.forEach(o => { const k = o.x[3] + '|' + o.x[4] + '|' + o.x[5]; if (!(k in mFirst)) mFirst[k] = o.i; });
+  const ri = r => { const i = ROLES.indexOf(r); return i < 0 ? 99 : i; };
+  const si = s => { const i = ST.indexOf(s); return i < 0 ? 9 : i; };
+  inR.sort((a, b) => rounds.indexOf(a.x[3]) - rounds.indexOf(b.x[3])
+    || mFirst[a.x[3]+'|'+a.x[4]+'|'+a.x[5]] - mFirst[b.x[3]+'|'+b.x[4]+'|'+b.x[5]]
+    || (a.x[0] === '🚫 ملغى') - (b.x[0] === '🚫 ملغى') || ri(a.x[2]) - ri(b.x[2]) || si(a.x[0]) - si(b.x[0]));
+  const all = R.round === '*';
+  const head = (all ? ['المسابقة والمرحلة'] : []).concat(['الحالة','الاسم','المهمة','المباراة','التاريخ','الساعة','الملعب','سبب الاعتذار / ملاحظة']);
+  const off = all ? 1 : 0;
+  const body = inR.map(o => (all ? [o.x[3]] : []).concat([o.x[0], o.x[1], o.x[2], o.x[4], o.x[5], o.x[6], o.x[7], o.x[8] || (o.x[0] === '🚫 ملغى' ? (o.x[9] || 'أُلغي التعيين') : '')]));
+  const n = s => inR.filter(o => o.x[0] === s).length;
+  const sub = 'لجنة الحكام – الاتحاد اللبناني لكرة القدم • ✅ أكّدوا: ' + n('✅ تأكيد') + '   ❌ اعتذروا: ' + n('❌ اعتذار') + '   ⏳ لم يردّوا: ' + n('⏳ لم يرد') + '   🚫 ملغى: ' + n('🚫 ملغى');
+  const title = 'تقرير ردود الحكام – ' + (all ? 'كل المراحل' : R.round);
+  const colors = { '✅ تأكيد':'#137333', '❌ اعتذار':'#c5221f', '⏳ لم يرد':'#8a5a00', '🚫 ملغى':'#78909c' };
+  const bgs = { '❌ اعتذار':'#fce8e6', '⏳ لم يرد':'#fef7e0', '🚫 ملغى':'#eceff1' };
+  // تلوين: صف كل مباراة بلون متناوب، والحالات الخاصة بخلفية واضحة
+  let g = -1, last = ''; const grp = inR.map(o => { const k = o.x[3]+'|'+o.x[4]+'|'+o.x[5]; if (k !== last){ g++; last = k; } return g; });
+  const opt = { title, sub, boldCol: off + 3,
+    foot: 'المصدر: «LFA سجل الاعتذارات» – تقرير الردود. التوقيت بحسب توقيت بيروت.',
+    rowBg: k => bgs[inR[k].x[0]] || (grp[k] % 2 ? '#f1f5f3' : '#ffffff'),
+    color: (k, c) => c === off ? colors[inR[k].x[0]] : (c === off + 7 ? '#c5221f' : (inR[k].x[0] === '🚫 ملغى' ? '#78909c' : null)) };
+  const now = new Date(), stamp = now.toLocaleDateString('en-GB') + ' ' + now.toTimeString().slice(0,5);
+  const name = 'تقرير الردود - ' + (all ? 'كل المراحل' : R.round);
+  toast('جارٍ تجهيز ملف PDF…', 8000);
+  Promise.all([loadPdfLib(), loadImg('../reply/logo.png')]).then(([, logo]) => {
+    const pages = drawPdfPages('', '', head, body, logo, stamp, opt);
+    const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    pages.forEach((c, k) => { if (k) doc.addPage(); doc.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 297, 210); });
+    doc.save(name + '.pdf');
+    toast('تم تنزيل الملف ✅');
+  }).catch(e => { console.error(e); alert('تعذّر تجهيز الملف. حاول مجدداً.'); });
+}
+
 async function doLogout(){
   if (S.items && changeCount && S.data && changeCount() && !confirm('يوجد تعديلات غير محفوظة ستضيع. هل تريد تسجيل الخروج؟')) return;
   if (!confirm('تسجيل الخروج من صفحة التعيينات؟')) return;
@@ -608,7 +651,9 @@ function loadPdfLib(){
   return pdfLib || (pdfLib = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'jspdf.umd.min.js'; sc.onload = ok; sc.onerror = () => { pdfLib = null; no(); }; document.head.appendChild(sc); }));
 }
 // يرسم الجدول على صفحات A4 أفقية (يستعمل رسم المتصفح للنص العربي)
-function drawPdfPages(tab, round, head, body, logo, stamp){
+function drawPdfPages(tab, round, head, body, logo, stamp, opt){
+  opt = opt || {};
+  const BC = opt.boldCol === undefined ? 2 : opt.boldCol;
   const PW = 1123, PH = 794, SC = 2, M = 30, FONT = 'Tahoma, Arial, sans-serif';
   const GREEN = '#0b3d2e', LINE = '#9aa5a0', ALT = '#f1f5f3';
   const mk = () => { const c = document.createElement('canvas'); c.width = PW*SC; c.height = PH*SC;
@@ -620,7 +665,7 @@ function drawPdfPages(tab, round, head, body, logo, stamp){
   // عرض الأعمدة حسب أطول نص، مع التفاف الأسماء الطويلة
   const widths = z => head.map((h, c) => {
     mx.font = font(true, z); let w = mx.measureText(h).width;
-    body.forEach(r => { mx.font = font(c === 2, z); w = Math.max(w, mx.measureText(String(r[c]||'')).width); });
+    body.forEach(r => { mx.font = font(c === BC, z); w = Math.max(w, mx.measureText(String(r[c]||'')).width); });
     return w + 14;
   });
   let cw = widths(fs);
@@ -642,7 +687,7 @@ function drawPdfPages(tab, round, head, body, logo, stamp){
   };
   const hLines = head.map((h,c) => wrap(h, cw[c], true));
   const hH = Math.max(...hLines.map(l => l.length)) * LH + 10;
-  const rows = body.map(r => { const lines = r.map((t,c) => wrap(t, cw[c], c === 2)); return { lines, h: Math.max(...lines.map(l => l.length)) * LH + 10 }; });
+  const rows = body.map(r => { const lines = r.map((t,c) => wrap(t, cw[c], c === BC)); return { lines, h: Math.max(...lines.map(l => l.length)) * LH + 10 }; });
   const pages = [];
   let k = 0, pageNo = 0;
   while (k < rows.length || !pages.length){
@@ -651,9 +696,9 @@ function drawPdfPages(tab, round, head, body, logo, stamp){
     // الرأس
     if (logo) x.drawImage(logo, PW - M - 62, y, 62, 62);
     x.textAlign = 'right'; x.fillStyle = GREEN; x.font = font(true, 22);
-    x.fillText('تعيينات الحكام – ' + tab + ' – المرحلة ' + round, PW - M - 76, y + 20);
+    x.fillText(opt.title || ('تعيينات الحكام – ' + tab + ' – المرحلة ' + round), PW - M - 76, y + 20);
     x.fillStyle = '#222'; x.font = font(false, 13);
-    x.fillText('الاتحاد اللبناني لكرة القدم – لجنة الحكام • عدد المباريات: ' + body.length, PW - M - 76, y + 46);
+    x.fillText(opt.sub || ('الاتحاد اللبناني لكرة القدم – لجنة الحكام • عدد المباريات: ' + body.length), PW - M - 76, y + 46);
     y += 72; x.fillStyle = GREEN; x.fillRect(M, y, W, 2.5); y += 12;
     const cell = (cx, cy, w, h, lines, bold, color) => {
       x.font = font(bold, fs); x.fillStyle = color; x.textAlign = 'center';
@@ -668,15 +713,15 @@ function drawPdfPages(tab, round, head, body, logo, stamp){
     let n = 0;
     while (k < rows.length && (y + rows[k].h <= PH - M - 24 || n === 0)){
       const r = rows[k];
-      if (k % 2) { x.fillStyle = ALT; x.fillRect(M, y, W, r.h); }
+      if (opt.rowBg && opt.rowBg(k)) { x.fillStyle = opt.rowBg(k); x.fillRect(M, y, W, r.h); } else if (k % 2) { x.fillStyle = ALT; x.fillRect(M, y, W, r.h); }
       cx = PW - M;
       x.strokeStyle = LINE; x.lineWidth = 0.8;
-      r.lines.forEach((l, ci) => { cx -= cw[ci]; x.strokeRect(cx, y, cw[ci], r.h); cell(cx, y, cw[ci], r.h, l, ci === 2, '#000'); });
+      r.lines.forEach((l, ci) => { cx -= cw[ci]; x.strokeRect(cx, y, cw[ci], r.h); cell(cx, y, cw[ci], r.h, l, ci === BC, (opt.color && opt.color(k, ci)) || '#000'); });
       y += r.h; k++; n++;
     }
     // التذييل
     x.fillStyle = '#333'; x.font = font(false, 11);
-    x.textAlign = 'right'; x.fillText('التوقيت بحسب توقيت بيروت.', PW - M, PH - M + 4);
+    x.textAlign = 'right'; x.fillText(opt.foot || 'التوقيت بحسب توقيت بيروت.', PW - M, PH - M + 4);
     x.textAlign = 'left'; x.direction = 'ltr'; x.fillText(stamp, M, PH - M + 4); x.direction = 'rtl';
     if (!rows.length) break;
   }
