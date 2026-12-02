@@ -25,6 +25,9 @@
   button:disabled { opacity:.6; }
   .msg { margin-top:16px; padding:14px; border-radius:8px; font-size:16px; display:none; text-align:center; }
   .msg.ok { background:#e6f4ea; color:#1e8e3e; } .msg.err { background:#fce8e6; color:#c5221f; }
+  .cal { margin-top:14px; display:none; }
+  .cal .note { background:#e6f4ea; color:#137333; border-radius:8px; padding:10px; font-size:15px; text-align:center; margin-bottom:6px; }
+  .cal a { display:block; text-align:center; margin-top:10px; padding:13px; border-radius:8px; font-size:16px; font-weight:bold; text-decoration:none; color:#1a73e8; border:2px solid #1a73e8; background:#fff; }
   .foot { text-align:center; color:#80868b; font-size:13px; margin-top:14px; }
   .hide { display:none; }
   .brand { text-align:center; padding:8px 0 14px; }
@@ -65,6 +68,11 @@
       <button id="send"></button>
     </div>
     <div id="msg" class="msg"></div>
+    <div id="cal" class="cal">
+      <div class="note hide" id="calAdded">📅 أُضيفت المباراة تلقائيًا إلى تقويم Google المرتبط ببريدكم.</div>
+      <a id="calG" href="#" target="_blank" rel="noopener">📅 إضافة المباراة إلى تقويم Google</a>
+      <a id="calI" href="#">📱 إضافة إلى تقويم الهاتف (iPhone / Outlook)</a>
+    </div>
   </div>
 </div>
 
@@ -115,12 +123,33 @@
       $('prev').style.display = 'block';
     }
   }
+  function showCal(c, added) {
+    if (!c) return;
+    $('calAdded').classList.toggle('hide', !added);
+    $('calG').href = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(c.title) +
+      '&dates=' + c.s + '/' + c.e + '&location=' + encodeURIComponent(c.loc) + '&details=' + encodeURIComponent(c.desc);
+    const esc = t => String(t || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LFA Referee Committee//AR', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+      'UID:' + (K || 'lfa') + '-' + c.s + '@lfa-referees', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z',
+      'DTSTART:' + c.s, 'DTEND:' + c.e, 'SUMMARY:' + esc(c.title), 'LOCATION:' + esc(c.loc), 'DESCRIPTION:' + esc(c.desc),
+      'BEGIN:VALARM', 'TRIGGER:-PT3H', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(c.title), 'END:VALARM',
+      'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    $('calI').onclick = e => {
+      e.preventDefault();
+      if (/iPhone|iPad|iPod/.test(navigator.userAgent)) { location.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics); return; }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+      a.download = 'مباراة.ics'; document.body.appendChild(a); a.click(); a.remove();
+    };
+    $('cal').style.display = 'block';
+  }
   const label = A === 'x' ? 'إرسال الاعتذار' : '✅ أؤكد حضوري';
   const okA = A === 'c' || A === 'x';
 
   if (okA && K) {
     // short link: details come from the committee's sheet
-    call('check').then(r => { if (!r.ok || !r.info) return bad(); render(r.info); showPrev(r); })
+    call('check').then(r => { if (!r.ok || !r.info) return bad(); render(r.info); showPrev(r);
+                              if (A === 'c' && r.prev && r.prev.status === 'تأكيد') showCal(r.cal, false); })
                  .catch(() => bad());
   } else {
     let p = null;
@@ -141,6 +170,7 @@
         if (!r.ok) throw new Error(r.error || '');
         $('form').style.display = 'none';
         show(r.status === 'تأكيد' ? '✅ تم تأكيد حضوركم. شكرًا لكم.' : '✅ تم إرسال اعتذاركم إلى لجنة الحكام. شكرًا لكم.', true);
+        if (r.status === 'تأكيد') showCal(r.cal, r.added);
       }).catch(err => {
         btn.disabled = false; btn.textContent = label;
         show('حدث خطأ: ' + (err && err.message ? err.message : 'يُرجى المحاولة مرة أخرى.'), false);
