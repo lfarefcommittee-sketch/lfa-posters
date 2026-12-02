@@ -258,7 +258,7 @@
   <div class="savebar">
     <div class="in">
       <div class="cnt" id="cnt">لا توجد تغييرات</div>
-      <button id="saveBtn" disabled>💾 حفظ</button>
+      <button id="saveBtn" disabled>💾 حفظ الكل</button>
     </div>
   </div>
 </section>
@@ -539,7 +539,7 @@ async function reload(){
 /* ======== منطق التغييرات ======== */
 const W = () => S.data.header.length;
 const col = name => S.data.header.indexOf(name);
-function isChanged(it){ return it.r ? (it.del || it.v.some((x,i) => String(x||'') !== String(it.o[i]||''))) : !it.del; }
+function isChanged(it){ return it.r ? (it.del || it.v.some((x,i) => String(x||'') !== String(it.o[i]||''))) : (!it.del && !isBlank(it)); }
 function changeCount(){ return S.items.filter(isChanged).length; }
 
 function busyFor(date, key){
@@ -604,11 +604,12 @@ function roundBar(){
       <option value="new:${next}">＋ مرحلة جديدة (المرحلة ${next})</option>
     </select>
     <button class="add" onclick="addMatch()">＋ إضافة مباراة${S.round !== 'all' ? ' إلى المرحلة ' + S.round : ''}</button>
+    <button class="add" style="border-style:solid;margin-top:8px;background:var(--green2);color:#fff" onclick="fullRound()">📋 إدخال مرحلة كاملة (عدة مباريات معاً)</button>
     ${S.round !== 'all' ? `<button class="add" style="border-style:solid;margin-top:8px" onclick="exportPdf()">📄 تصدير المرحلة ${S.round} PDF</button>` : ''}
   </div>`;
 }
 function pickRound(v){
-  if (v.indexOf('new:') === 0){ S.round = v.slice(4); render(); addMatch(); return; }
+  if (v.indexOf('new:') === 0){ S.round = v.slice(4); render(); fullRound(); return; }
   S.round = v; S.showPast = false; render();
 }
 
@@ -734,8 +735,9 @@ function render(){
   const shown = S.showPast ? items : items.filter(it => past.indexOf(it) < 0);
   let h = roundBar();
   if (!shown.length) h += '<div class="info">' + (past.length ? 'كل مباريات هذه المرحلة منتهية.' : 'لا توجد مباريات في هذه المرحلة بعد. اضغط «إضافة مباراة» في الأعلى.') + '</div>';
-  else h += '<div class="info">اضغط على المباراة لتعديل التعيينات، ثم اضغط «حفظ» في الأسفل.</div>';
+  else h += '<div class="info">أدخل كل مباريات المرحلة (اضغط على أي مباراة لتعديلها)، ثم اضغط «حفظ» مرة واحدة في الأسفل لحفظها كلها معاً.</div>';
   shown.forEach(it => h += card(it, past.indexOf(it) >= 0));
+  if (S.round !== 'all' && shown.length) h += `<button class="add" style="margin-top:4px" onclick="addMatch()">＋ إضافة مباراة أخرى إلى المرحلة ${esc(S.round)}</button>`;
   if (past.length) h += `<button class="toggle" onclick="S.showPast=!S.showPast;render()">${S.showPast ? 'إخفاء' : 'إظهار'} المباريات المنتهية (${past.length})</button>`;
   $('list').innerHTML = h;
   const n = S.items.filter(it => !it.del).length;
@@ -810,14 +812,18 @@ function pickField(it, c, label, kind){
 
 function updateBar(){
   const n = changeCount();
-  $('cnt').textContent = n ? (n === 1 ? 'تغيير واحد غير محفوظ' : n + ' تغييرات غير محفوظة') : 'لا توجد تغييرات';
+  const nw = S.items.filter(it => !it.r && !isBlank(it)).length;
+  $('cnt').textContent = n ? (n === 1 ? 'تغيير واحد غير محفوظ' : n + ' تغييرات غير محفوظة') + (nw ? ' (' + nw + ' مباريات جديدة)' : '') + ' – تُحفظ كلها معاً' : 'لا توجد تغييرات';
   $('saveBtn').disabled = !n;
 }
 
 /* ======== الأفعال ======== */
 const find = k => S.items.find(x => x.key === k);
 function toggle(k){ const it = find(k); it.open = !it.open; render(); if (it.open) setTimeout(() => $('c_'+k).scrollIntoView({behavior:'smooth', block:'start'}), 30); }
-function setv(k, c, val, quiet){ const it = find(k); it.v[c] = val; if (quiet){ updateBar(); return; } render(); }
+function setv(k, c, val, quiet){ const it = find(k); it.v[c] = val;
+  // عند إدخال مرحلة كاملة: التاريخ/الساعة الأولى تُنسخ إلى المباريات الجديدة التي لم يُحدَّد لها تاريخ/ساعة بعد
+  if (!it.r && (c === 1 || c === 2) && val) S.items.forEach(x => { if (!x.r && x !== it && !x.v[c] && x.v[0] === it.v[0]) x.v[c] = val; });
+  if (quiet){ updateBar(); return; } render(); }
 function undo(k){ const it = find(k); it.v = it.o.slice(); render(); }
 function delMatch(k){
   const it = find(k);
@@ -825,14 +831,36 @@ function delMatch(k){
   if (!it.del && !confirm('سيتم حذف هذه المباراة من الجدول عند الضغط على «حفظ». متابعة؟')) return;
   it.del = !it.del; render();
 }
-function addMatch(){
+function newItem(){
   const v = new Array(W()).fill('');
   if (S.round === 'all'){ const rs = roundsList(); v[0] = rs[0] || '1'; S.round = v[0]; }
   else v[0] = S.round;
+  // نفس التاريخ والساعة كآخر مباراة جديدة في المرحلة (يمكن تغييرهما)
+  const last = S.items.filter(x => !x.r && String(rnum(x.v[0])) === String(rnum(v[0]))).pop();
+  if (last){ v[1] = last.v[1]; v[2] = last.v[2]; }
   const it = { key:'n'+(++S.seq), r:null, o:null, v, del:false, open:true };
-  S.items.push(it); render();
+  S.items.push(it);
+  return it;
+}
+function addMatch(){
+  S.items.forEach(x => { if (!x.r) x.open = false; });
+  const it = newItem(); render();
   setTimeout(() => $('c_'+it.key).scrollIntoView({behavior:'smooth', block:'start'}), 30);
 }
+function fullRound(){
+  if (S.round === 'all'){ const rs = roundsList(); S.round = String(Math.max(0, ...rs.map(Number)) + 1); }
+  const a = prompt('كم عدد مباريات المرحلة ' + S.round + '؟\nستظهر كل المباريات معاً، أدخلها ثم اضغط «حفظ» مرة واحدة.', '6');
+  if (a === null) { render(); return; }
+  const n = Math.min(20, Math.max(1, +latin(a) || 0));
+  if (!n){ render(); return; }
+  S.items.forEach(x => { if (!x.r) x.open = false; });
+  let first = null;
+  for (let i = 0; i < n; i++){ const it = newItem(); it.open = (i === 0); if (!first) first = it; }
+  render();
+  toast('تمت إضافة ' + n + ' مباريات للمرحلة ' + S.round + ' – احفظها كلها معاً في الأخير', 4000);
+  setTimeout(() => $('c_'+first.key).scrollIntoView({behavior:'smooth', block:'start'}), 30);
+}
+const isBlank = it => !it.r && !it.v.slice(3).some(Boolean);
 
 /* ======== قائمة الاختيار ======== */
 let PK = null;
@@ -876,7 +904,9 @@ $('sheet').onclick = e => { if (e.target === $('sheet')) closePicker(); };
 
 /* ======== الحفظ ======== */
 $('saveBtn').onclick = async () => {
+  S.items = S.items.filter(it => !isBlank(it));   // المباريات الجديدة الفارغة تماماً لا تُحفظ
   const todo = S.items.filter(isChanged);
+  if (!todo.length){ render(); return; }
   const bad = todo.filter(it => !it.del && !(it.v[1] && it.v[2] && it.v[3] && it.v[4] && it.v[5] && +latin(it.v[0]) >= 1 && +latin(it.v[0]) <= 60));
   if (bad.length){
     bad.forEach(it => it.open = true); render();
@@ -907,7 +937,7 @@ $('saveBtn').onclick = async () => {
     const msg = e && e.message && !/fetch|network|Failed|JSON/i.test(e.message) ? e.message : '';
     alert(msg ? 'لم يتم الحفظ بسبب:\n' + msg + '\n\nأرسل صورة عن هذه الرسالة إلى Ali Mokdad.' : 'لم يتم الحفظ. تأكد من الاتصال بالإنترنت ثم حاول مجدداً.');
   }
-  $('saveBtn').textContent = '💾 حفظ';
+  $('saveBtn').textContent = '💾 حفظ الكل';
   updateBar();
 };
 
