@@ -748,7 +748,7 @@ function render(){
 function card(it, isPast){
   const v = it.v, roles = S.data.roles;
   const cls = ['card', it.del ? 'del' : (!it.r ? 'isnew' : (isChanged(it) ? 'changed' : '')), isPast ? 'past' : ''].join(' ');
-  const missing = roles.filter(r => !v[col(r)]).length;
+  const missing = roles.filter(r => r !== ASSESSOR && !v[col(r)]).length;   // مراقب الحكام اختياري
   const clashN = roles.filter(r => clashes(it, r).length).length;
   let tags = '';
   if (it.del) tags += '<span class="tag bad">سيتم الحذف</span>';
@@ -756,6 +756,7 @@ function card(it, isPast){
   else if (isChanged(it)) tags += '<span class="tag warn">تعديل غير محفوظ</span>';
   if (isPast) tags += '<span class="tag">منتهية</span>';
   tags += missing ? `<span class="tag warn">ناقص ${missing}</span>` : '<span class="tag">الطاقم مكتمل ✓</span>';
+  if (roles.indexOf(ASSESSOR) >= 0 && !v[col(ASSESSOR)]) tags += '<span class="tag">بدون مراقب</span>';
   if (clashN) tags += `<span class="tag bad">⚠️ تعيين مزدوج</span>`;
   if (roles.some(r => prevOf(it, r).length)) tags += `<span class="tag warn">⚠️ نفس النادي في المرحلة السابقة</span>`;
 
@@ -806,8 +807,8 @@ function pickField(it, c, label, kind){
     const pv = prevOf(it, label);
     if (pv.length){ if (cls === 'f') cls += ' warn'; note += '<div class="note warn">⚠️ عُيّن في المرحلة السابقة في مباراة ' + pv.map(b => esc(b.m + ' (' + b.role + ')')).join('؛ ') + ' – نفس النادي: ' + esc(pv[0].club) + '</div>'; }
   }
-  return `<div class="${cls}"><label>${esc(label)}</label>
-    <div class="pickrow"><button class="pick" onclick="openPicker('${it.key}',${c},'${kind}')">${n ? esc(n) : '<span class="ph">اختر…</span>'}</button>${n && (kind === 'ref' || kind === 'assessor') ? `<button class="x" aria-label="إزالة الاسم" onclick="setv('${it.key}',${c},'')">✕</button>` : ''}</div>${note}</div>`;
+  return `<div class="${cls}"><label>${esc(label)}${kind === 'assessor' ? ' <span style="font-weight:normal;opacity:.65">(اختياري)</span>' : ''}</label>
+    <div class="pickrow"><button class="pick" onclick="openPicker('${it.key}',${c},'${kind}')">${n ? esc(n) : `<span class="ph">${kind === 'assessor' ? 'بدون مراقب – اختر إن وُجد…' : 'اختر…'}</span>`}</button>${n && (kind === 'ref' || kind === 'assessor') ? `<button class="x" aria-label="إزالة الاسم" onclick="setv('${it.key}',${c},'')">✕</button>` : ''}</div>${note}</div>`;
 }
 
 function updateBar(){
@@ -886,7 +887,7 @@ function drawPicker(){
   const list = pool.filter(x => !q || norm(x).indexOf(q) >= 0);
   const busy = isPerson && it.v[1] ? busyFor(it.v[1]) : [];
   let h = '';
-  if (cur) h += `<li class="clear"><button onclick="pickVal('')">✕ إزالة «${esc(cur)}»</button></li>`;
+  if (cur) h += `<li class="clear"><button onclick="pickVal('')">✕ إزالة «${esc(cur)}»${PK.kind === 'assessor' ? ' (بدون مراقب)' : ''}</button></li>`;
   list.forEach(x => {
     const b = busy.filter(z => norm(z.n) === norm(x) && !(z.key === it.key && z.role === S.data.header[PK.c]));
     const pv = isPerson ? prevHits(it, x) : [];
