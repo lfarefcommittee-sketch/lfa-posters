@@ -378,7 +378,7 @@ $('email').addEventListener('keydown', e => { if (e.key === 'Enter') sendCode();
 $('code').addEventListener('input', () => { if ($('code').value.replace(/\D/g,'').length === 6) verifyCode(); });
 $('changeEmail').onclick = () => { $('stepCode').classList.add('hidden'); $('stepEmail').classList.remove('hidden'); $('codeErr').textContent=''; };
 
-async function enter(){
+async function enter(retry){
   show('scrHome');
   $('homeErr').textContent = 'جارٍ التحميل…';
   try{
@@ -396,7 +396,11 @@ async function enter(){
     $('homeErr').textContent = '';
     const want = (location.hash||'').slice(1);
     if (want && m.tabs.indexOf(decodeURIComponent(want)) >= 0){ openTab(decodeURIComponent(want), true); }
-  }catch(e){ $('homeErr').textContent = 'تعذّر الاتصال، حاول مجدداً.'; }
+  }catch(e){
+    if (!retry){ $('homeErr').textContent = 'جارٍ إعادة المحاولة…'; setTimeout(() => enter(true), 2500); return; }
+    const why = (e && e.message && e.message !== 'Failed to fetch' && e.message !== 'Load failed') ? ' (' + e.message + ')' : '';
+    $('homeErr').innerHTML = esc('تعذّر الاتصال، حاول مجدداً.' + why) + ' <a href="#" onclick="enter();return false" style="color:inherit;font-weight:bold">إعادة المحاولة ⟳</a>';
+  }
 }
 
 $('logBtn').onclick = openLog;
