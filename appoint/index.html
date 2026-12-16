@@ -437,19 +437,36 @@ async function loadRep(){
     const r = await api({ op:'report' });
     if (!r.ok){ if (r.err === 'auth'){ toLogin('انتهت جلسة الدخول، سجّل الدخول مجدداً.'); return; } throw new Error(r.err); }
     if (!Array.isArray(r.rows)) throw new Error('السكربت المنشور لا يحتوي على التحديث الجديد (op report).');
-    R.rows = r.rows;
-    const rounds = [...new Set(r.rows.map(x => x[3]).filter(Boolean))];
+    // المباريات القادمة فقط (اليوم وما بعده بتوقيت بيروت) – المباريات الماضية لا تظهر
+    R.rows = DEMO ? r.rows : r.rows.filter(x => upcoming(x[5]));
+    const rounds = [...new Set(R.rows.map(x => x[3]).filter(Boolean))];
     if (!R.round || (R.round !== '*' && rounds.indexOf(R.round) < 0)) R.round = rounds[0] || '*';
     $('repRound').innerHTML = rounds.map(x => `<option${x === R.round ? ' selected' : ''}>${esc(x)}</option>`).join('') +
       `<option value="*"${R.round === '*' ? ' selected' : ''}>كل المراحل</option>`;
     drawRep();
   }catch(e){ $('repList').innerHTML = '<div class="loading">تعذّر تحميل التقرير.<br><small style="direction:ltr;display:inline-block">' + esc(e && e.message || e) + '</small></div>'; }
 }
+/* تاريخ المباراة مثل «الأحد 20 كانون الأول 2026» → هل هو اليوم أو بعده؟ (تاريخ غير مفهوم = يظهر) */
+const AR_MONTHS = ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'];
+function upcoming(s){
+  s = String(s || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/أ|إ|آ/g, 'ا');
+  let y, m, d, k;
+  if ((k = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/))){ d = +k[1]; m = +k[2]; y = +k[3]; }
+  else if ((k = s.match(/(\d{1,2})\s+(.+?)\s+(\d{4})/))){
+    d = +k[1]; y = +k[3];
+    m = AR_MONTHS.map(x => x.replace(/أ|إ|آ/g, 'ا')).indexOf(k[2].trim()) + 1;
+  }
+  if (!y || !m || !d) return true;
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Beirut' });   // YYYY-MM-DD
+  const day = y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  return day >= today;
+}
 function drawRep(){
   const inR = R.rows.filter(x => R.round === '*' || x[3] === R.round);
   const n = s => inR.filter(x => x[0] === s).length;
   $('nC').textContent = n('✅ تأكيد'); $('nX').textContent = n('❌ اعتذار'); $('nW').textContent = n('⏳ لم يرد');
   const list = inR.filter(x => x[0] === R.st);
+  if (!R.rows.length){ $('repList').innerHTML = '<div class="info">لا توجد مباريات قادمة.</div>'; return; }
   if (!list.length){ $('repList').innerHTML = '<div class="info">لا يوجد.</div>'; return; }
   $('repList').innerHTML = list.map(x => `
     <div class="rp">
